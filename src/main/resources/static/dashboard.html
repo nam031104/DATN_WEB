@@ -36,16 +36,16 @@
       Tổng quan
     </button>
     <button class="nav-link" type="button" data-page="farms">
-      Khu vực chuồng
-    </button>
-    <button class="nav-link" type="button" data-page="devices">
-      Thiết bị
+      Chuồng &amp; thiết bị
     </button>
     <button class="nav-link" type="button" data-page="schedules">
       Lên lịch
     </button>
     <button class="nav-link" type="button" data-page="history">
       Dữ liệu
+    </button>
+    <button class="nav-link" type="button" data-page="feeds">
+      Thức ăn
     </button>
     <button class="nav-link" type="button" data-page="notifications">
       Thông báo
@@ -143,6 +143,7 @@
           <div class="empty-state">Đang tải dữ liệu cảm biến...</div>
         </div>
       </section>
+
       <section class="panel camera-panel">
         <div class="panel-heading">
           <div>
@@ -239,13 +240,67 @@
     </section>
   </section>
 
+  <section class="page-section" data-view="feeds" hidden>
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">LỊCH SỬ CHĂN NUÔI</p>
+        <h1>Lịch sử cấp thức ăn</h1>
+        <p class="muted-copy">Thống kê lượng thức ăn theo thời gian và thiết bị.</p>
+      </div>
+      <div class="period-switch" role="group" aria-label="Khoảng thời gian cấp thức ăn">
+        <button class="period-button feed-period-button" data-period="day" type="button">Ngày</button>
+        <button class="period-button feed-period-button is-active" data-period="week" type="button">Tuần</button>
+        <button class="period-button feed-period-button" data-period="month" type="button">Tháng</button>
+      </div>
+    </div>
+    <section class="panel feed-toolbar">
+      <label for="feed-device-filter">Lọc theo thiết bị</label>
+      <select id="feed-device-filter"></select>
+    </section>
+    <section class="panel feed-command-panel">
+      <div class="panel-heading">
+        <div><p class="eyebrow">ĐIỀU KHIỂN</p><h2>Cấp thức ăn</h2></div>
+      </div>
+      <form id="feed-command-form" class="data-form form-grid">
+        <label>Bộ cấp thức ăn<select name="actorId" required></select></label>
+        <label>Lượng dự kiến (kg)<input name="load" type="number" min="0.001" step="0.001" required></label>
+        <div class="form-actions"><button class="primary-button" type="submit">Gửi lệnh cấp</button></div>
+      </form>
+      <p class="panel-note">Lịch sử chỉ được ghi khi thiết bị phản hồi xác nhận trên MQTT.</p>
+    </section>
+    <div class="feed-summary" aria-label="Tổng lượng thức ăn">
+      <article class="feed-summary-card">
+        <span>Tổng lượng đã cấp</span>
+        <strong id="feed-total-amount">0 kg</strong>
+      </article>
+      <article class="feed-summary-card">
+        <span>Số lần cấp</span>
+        <strong id="feed-total-count">0</strong>
+      </article>
+    </div>
+    <div class="feed-layout">
+      <section class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">THEO THIẾT BỊ</p><h2>Thống kê</h2></div>
+        </div>
+        <div id="feed-device-summary" class="feed-device-summary"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">CÁC LẦN CẤP</p><h2>Nhật ký gần đây</h2></div>
+        </div>
+        <div id="feed-record-list" class="table-wrap"></div>
+      </section>
+    </div>
+  </section>
+
   <section class="page-section" data-view="farms" hidden>
     <div class="page-heading">
       <div>
-        <p class="eyebrow">KHÔNG GIAN CHĂN NUÔI</p>
-        <h1>Quản lý khu vực chuồng</h1>
+        <p class="eyebrow">QUẢN LÝ TRANG TRẠI</p>
+        <h1>Chuồng &amp; thiết bị</h1>
         <p class="muted-copy">
-          Tạo và cập nhật các khu vực bạn đang theo dõi.
+          Chọn chuồng để quản lý thiết bị, cảm biến và bộ chấp hành.
         </p>
       </div>
       <div class="heading-actions">
@@ -255,6 +310,42 @@
       </div>
     </div>
     <div id="farm-list" class="farm-list"></div>
+    <section id="management-devices-panel" class="panel management-devices-panel" hidden>
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">THIẾT BỊ TRONG CHUỒNG</p>
+          <h2 id="management-farm-title">Thiết bị</h2>
+        </div>
+        <button id="claim-device-button" class="secondary-button" type="button">Ghép mã thiết bị</button>
+      </div>
+      <div id="management-device-list"></div>
+    </section>
+    <section id="management-device-detail" class="panel management-device-detail" hidden>
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">CHI TIẾT THIẾT BỊ</p>
+          <h2 id="management-device-title">Thiết bị</h2>
+        </div>
+      </div>
+      <form id="management-device-form" class="data-form form-grid management-device-form">
+        <label>Tên thiết bị<input name="name" required maxlength="50"></label>
+        <label>Loại thiết bị<input name="typeDevice" required maxlength="255"></label>
+        <label class="wide-field">Ghi chú<input name="note" maxlength="255"></label>
+        <div class="form-actions wide-field"><button class="primary-button" type="submit">Lưu thông tin thiết bị</button></div>
+      </form>
+      <div id="management-component-list" class="management-component-list"></div>
+    </section>
+    <section id="claim-device-panel" class="panel form-panel" hidden>
+      <div class="panel-heading">
+        <div><p class="eyebrow">MÃ THIẾT BỊ</p><h2>Ghép vào chuồng đang chọn</h2></div>
+        <button id="cancel-claim-button" class="icon-button" type="button" aria-label="Đóng">×</button>
+      </div>
+      <form id="claim-device-form" class="data-form form-grid">
+        <input name="farmId" type="hidden">
+        <label>Mã do admin/nhà sản xuất cấp<input name="deviceCode" required maxlength="100" placeholder="Ví dụ: stm32_2"></label>
+        <div class="form-actions"><button class="primary-button" type="submit">Ghép thiết bị</button></div>
+      </form>
+    </section>
     <section id="farm-form-panel" class="panel form-panel" hidden>
       <div class="panel-heading">
         <div>
@@ -297,116 +388,12 @@
     </section>
   </section>
 
-  <section class="page-section" data-view="devices" hidden>
-    <div class="page-heading">
-      <div>
-        <p class="eyebrow">THIẾT BỊ TRONG TRANG TRẠI</p>
-        <h1>Quản lý thiết bị</h1>
-        <p class="muted-copy">
-          Ghép mã đã được cấp vào khu vực đang chọn.
-        </p>
-      </div>
-      <div class="heading-actions">
-        <button
-                id="claim-device-button"
-                class="secondary-button"
-                type="button"
-        >
-          Ghép mã thiết bị
-        </button>
-      </div>
-    </div>
-    <section class="panel device-management-panel">
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">KHU VỰC ĐANG CHỌN</p>
-          <h2 id="device-farm-title">Thiết bị</h2>
-        </div>
-        <span class="small-status">DỮ LIỆU TỪ THIẾT BỊ ĐÃ GHÉP</span>
-      </div>
-      <div id="farm-devices" class="table-wrap">
-        <div class="empty-state">
-          Chọn khu vực chuồng ở thanh trên để xem thiết bị.
-        </div>
-      </div>
-    </section>
-    <section id="farm-device-form-panel" class="panel form-panel" hidden>
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">THÔNG TIN THIẾT BỊ</p>
-          <h2 id="farm-device-form-title">Thêm thiết bị</h2>
-        </div>
-        <button
-                id="cancel-device-record-button"
-                class="icon-button"
-                type="button"
-                aria-label="Đóng"
-        >
-          ×
-        </button>
-      </div>
-      <form id="farm-device-form" class="data-form form-grid">
-        <label>Tên<input name="name" required maxlength="50" /></label>
-        <label
-        >Loại<input
-                name="typeDevice"
-                required
-                maxlength="255"
-                placeholder="Bộ điều khiển"
-        /></label>
-        <label class="wide-field"
-        >Ghi chú<input name="note" maxlength="255"
-        /></label>
-        <div class="form-actions wide-field">
-          <button class="primary-button" type="submit">Lưu thiết bị</button>
-        </div>
-      </form>
-      <p class="panel-note">
-        Thiết bị cần mã code được cấp trước để gửi MQTT. Dùng “Ghép mã thiết
-        bị” để nối mã đã provision vào chuồng này.
-      </p>
-    </section>
-    <section id="claim-device-panel" class="panel form-panel" hidden>
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">MÃ THIẾT BỊ</p>
-          <h2>Ghép vào khu vực chuồng</h2>
-        </div>
-        <button
-                id="cancel-claim-button"
-                class="icon-button"
-                type="button"
-                aria-label="Đóng"
-        >
-          ×
-        </button>
-      </div>
-      <form id="claim-device-form" class="data-form form-grid">
-        <label
-        >Mã do admin/nhà sản xuất cấp<input
-                name="deviceCode"
-                required
-                maxlength="100"
-                placeholder="Ví dụ: stm32_2"
-        /></label>
-        <label
-        >Khu vực chuồng<select name="farmId" required></select
-        ></label>
-        <div class="form-actions">
-          <button class="primary-button" type="submit">
-            Ghép thiết bị
-          </button>
-        </div>
-      </form>
-    </section>
-  </section>
-
   <section class="page-section" data-view="schedules" hidden>
     <div class="page-heading">
       <div>
         <p class="eyebrow">TỰ ĐỘNG HÓA</p>
         <h1>Lịch điều khiển</h1>
-        <p class="muted-copy">Cấu hình thời điểm bật hoặc tắt thiết bị.</p>
+        <p class="muted-copy">Chọn lịch một lần hoặc lặp lại hằng ngày cho actor.</p>
       </div>
     </div>
     <div class="panel">
@@ -443,15 +430,33 @@
       <form id="schedule-form" class="data-form form-grid">
         <label>Thiết bị<select name="actorId" required></select></label
         ><label
+      >Nhắc lại<select name="repeatType" required>
+        <option value="DAILY" selected>Hằng ngày</option>
+        <option value="ONCE">1 lần</option>
+      </select></label
+      ><label data-schedule-date-field hidden
+      >Ngày thực hiện<input
+              name="executionDate"
+              type="date"
+      /></label
+        ><label
       >Thời gian<input
               name="executionTime"
               type="time"
               required /></label
-      ><label
-      >Hành động<select name="status">
+      ><label data-schedule-status-field
+      >Hành động<select name="status" required>
         <option value="1">Bật</option>
         <option value="0">Tắt</option>
       </select></label
+      ><label data-schedule-feed-amount-field hidden
+      >Lượng thức ăn (kg)<input
+              name="feedAmount"
+              type="number"
+              min="0.001"
+              max="9999999.999"
+              step="0.001"
+      /></label
       ><label
       >Ghi chú<input
               name="note"
@@ -463,8 +468,8 @@
         </div>
       </form>
       <p class="panel-note">
-        Bản hiện tại hỗ trợ giờ chạy mỗi ngày; lịch theo ngày trong tuần cần
-        bổ sung trường lặp trong schema.
+        Lịch có thể chạy một lần vào ngày/giờ đã chọn hoặc lặp lại hằng ngày.
+        Với actor FEED, nhập lượng thức ăn (kg); lịch sử chỉ ghi sau khi thiết bị xác nhận.
       </p>
     </section>
   </section>

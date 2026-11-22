@@ -65,14 +65,19 @@ public class DashboardController {
                 SensorData latest = sensorDataRepository
                         .findFirstBySensorSensorIdOrderByCreatedAtDesc(sensor.getSensorId()).orElse(null);
                 sensorViews.add(new DashboardResponse.SensorView(
-                        sensor.getSensorId(), sensor.getExternalCode(), sensor.getTypeSensor(), device.getName(),
+                        sensor.getSensorId(), device.getDeviceId(), sensor.getExternalCode(),
+                        sensor.getTypeSensor(), sensor.getName(), device.getName(),
                         latest == null ? null : latest.getValue(),
                         latest == null ? null : latest.getUnit(),
-                        latest == null ? null : latest.getCreatedAt()));
+                        latest == null ? null : latest.getCreatedAt(),
+                        sensor.getThresholdMin(), sensor.getThresholdMax(),
+                        sensor.getNormalMin(), sensor.getNormalMax(), sensor.getAlertState(),
+                        sensor.getAlertCooldownMinutes(), sensor.getRecoveryCount()));
             }
             for (Actor actor : actorRepository.findByDeviceDeviceId(device.getDeviceId())) {
                 actorViews.add(new DashboardResponse.ActorView(
-                        actor.getActorId(), actor.getExternalCode(), actor.getTypeActor(), device.getName(),
+                        actor.getActorId(), device.getDeviceId(), actor.getExternalCode(),
+                        actor.getTypeActor(), actor.getName(), device.getName(),
                         actor.getMode(), actor.getStatus(), actor.getSourceSensorCode(),
                         actor.getThresholdMin(), actor.getThresholdMax()));
             }

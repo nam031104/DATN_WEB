@@ -10,7 +10,7 @@ Start the Spring Boot app from the repository root:
 
 Open `http://localhost:8080`. Stop the server with `Ctrl+C` in that terminal.
 
-Flyway baselines an existing schema at version 1 and applies `V2__add_telemetry_controls.sql`. Back up MySQL before the first run against a database containing important data. Public registration creates `USER` accounts only. Bootstrap the first administrator directly in MySQL after confirming the username:
+Flyway applies migrations through `V6__add_schedule_recurrence.sql` on startup. Back up MySQL before the first run against a database containing important data. Public registration creates `USER` accounts only. Bootstrap the first administrator directly in MySQL after confirming the username:
 
 ```sql
 UPDATE `user` SET role = 'ADMIN' WHERE username = 'your-admin-username';
@@ -27,10 +27,28 @@ MQTT is disabled unless `MQTT_ENABLED=true`. Configure these environment variabl
 
 The server subscribes to:
 
-- `chickenmonitor/devices/+/register` for the first device inventory announcement
-- `chickenmonitor/devices/+/telemetry` for readings and actor state acknowledgements
+- `chickenmonitor/{deviceCode}/telemetry` for sensor readings
+- `chickenmonitor/{deviceCode}/ack` and `/ackthreshold` for actor acknowledgements
+- `chickenmonitor/{deviceCode}/feed` for feed requests and device confirmations; the legacy `feedbutton` topic is also accepted
+- `chickenmonitor/{deviceCode}/response` for actor state responses
 
 The device code in the topic must match `idDevice` in the JSON body. A device code must already exist in admin provisioning. Unknown or unassigned codes are ignored.
+
+A feed message uses the actor hardware code stored as `external_code` and an amount in kg:
+
+```json
+{
+  "idDevice": "stm32_2",
+  "source_actor_code": "feeder1",
+  "load": 1.25
+}
+```
+
+The web feed control publishes this payload to the device's `feed` topic. The device should publish the same payload back only after completing the operation; only that confirmation is stored in `feed`. The server ignores its own MQTT echo. Feed history and per-device summaries are available at `GET /api/feeds?period=day|week|month&farmId={id}&deviceId={id}`.
+
+Configure per-sensor alert thresholds with `PUT /api/sensors/{sensorId}/alert-config` and the fields `thresholdMin`, `normalMin`, `normalMax`, `thresholdMax`, and `alertCooldownMinutes`. The safe range requires three consecutive readings before an active HIGH/LOW state returns to NORMAL. Same-state reminders use the configured cooldown (120 minutes by default); a LOW/HIGH transition alerts immediately.
+
+Sensor and actor display names are initialized from `type_sensor` and `type_actor`; users can rename them through `PUT /api/sensors/{id}/name` and `PUT /api/actors/{id}/name`.
 
 Example registration/telemetry payload:
 
@@ -75,6 +93,7 @@ The camera service must return JSON containing `streamUrl` and optionally `expir
 - `GET /api/farms` returns the authenticated user's farms; create/update/delete are owner-scoped.
 - `GET /api/dashboard?farmId={id}` returns devices, latest sensor samples, and actors for an owned farm.
 - `GET /api/sensors/{sensorId}/data?period=day|week|month` returns up to 500 raw samples for that window.
-- `GET/POST/PUT/DELETE /api/schedules` is owner-scoped; schedules run daily at the configured local time.
+- `POST /api/feeds/command` sends a feed request to the selected actor; a history record is created only after the device confirmation.
+- `GET/POST/PUT/DELETE /api/schedules` is owner-scoped; schedules can run once at a selected local date/time or repeat daily. FEED actors use `feedAmount` in kg instead of an on/off `status`; feed history is recorded only after device confirmation.
 - `/api/admin/devices/provision` is ADMIN-only and can attach a device to a user/farm or create an unassigned code for a user to claim.
 - `/api/users/**` is ADMIN-only and returns user DTOs without password hashes.

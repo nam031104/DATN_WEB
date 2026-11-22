@@ -15,7 +15,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequestMapping("/api/schedules")
@@ -38,11 +42,14 @@ public class ScheduleController {
     public ResponseEntity<ScheduleResponse> createSchedule(@RequestBody ScheduleRequest request,
                                                            Authentication authentication) {
         Actor actor = ownedActor(request.actorId(), authentication);
-        if (request.executionTime() == null || request.status() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cần chọn giờ và trạng thái bật/tắt.");
-        }
+        String repeatType = normalizeRepeatType(request.repeatType());
+        validateScheduleRequest(actor, request, repeatType);
         Schedule schedule = Schedule.builder().actor(actor).executionTime(request.executionTime())
-                .status(request.status() == 1 ? 1 : 0).mode(1).isExecuted(false).note(request.note()).build();
+                .executionDate("ONCE".equals(repeatType) ? request.executionDate() : null)
+                .repeatType(repeatType)
+                .status(isFeedActor(actor) ? null : request.status())
+                .feedAmount(isFeedActor(actor) ? request.feedAmount() : null)
+                .mode(1).isExecuted(false).note(request.note()).build();
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(scheduleRepository.save(schedule)));
     }
 
@@ -51,11 +58,20 @@ public class ScheduleController {
                                                            @RequestBody ScheduleRequest request,
                                                            Authentication authentication) {
         Schedule schedule = ownedSchedule(id, authentication);
+        Actor actor = request.actorId() == null
+                ? schedule.getActor()
+                : ownedActor(request.actorId(), authentication);
+        String repeatType = normalizeRepeatType(request.repeatType());
+        validateScheduleRequest(actor, request, repeatType);
+        schedule.setActor(actor);
         schedule.setExecutionTime(request.executionTime());
-        schedule.setStatus(request.status() == 1 ? 1 : 0);
+        schedule.setExecutionDate("ONCE".equals(repeatType) ? request.executionDate() : null);
+        schedule.setRepeatType(repeatType);
+        schedule.setStatus(isFeedActor(actor) ? null : request.status());
+        schedule.setFeedAmount(isFeedActor(actor) ? request.feedAmount() : null);
         schedule.setIsExecuted(false);
+        schedule.setLastExecutedDate(null);
         schedule.setNote(request.note());
-        if (request.actorId() != null) schedule.setActor(ownedActor(request.actorId(), authentication));
         return ResponseEntity.ok(toResponse(scheduleRepository.save(schedule)));
     }
 
@@ -81,9 +97,60 @@ public class ScheduleController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
 
+    private void validateScheduleRequest(Actor actor, ScheduleRequest request, String repeatType) {
+        if (request.executionTime() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cần chọn thời gian chạy lịch.");
+        }
+        if ("ONCE".equals(repeatType)) {
+            LocalDate executionDate = request.executionDate();
+            if (executionDate == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lịch chạy một lần cần chọn ngày.");
+            }
+            if (!LocalDateTime.of(executionDate, request.executionTime()).isAfter(LocalDateTime.now())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Thời điểm chạy một lần phải ở trong tương lai.");
+            }
+        }
+        if (isFeedActor(actor)) {
+            BigDecimal amount = request.feedAmount();
+            if (amount == null || amount.signum() <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Lượng thức ăn cần lớn hơn 0 kg.");
+            }
+            BigDecimal normalized = amount.stripTrailingZeros();
+            int integerDigits = Math.max(0, normalized.precision() - normalized.scale());
+            if (normalized.scale() > 3 || integerDigits > 7) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Lượng thức ăn tối đa gồm 7 chữ số nguyên và 3 chữ số thập phân.");
+            }
+        } else if (request.status() == null || (request.status() != 0 && request.status() != 1)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cần chọn trạng thái bật hoặc tắt cho actor này.");
+        }
+    }
+
+    private String normalizeRepeatType(String repeatType) {
+        String normalized = repeatType == null || repeatType.isBlank()
+                ? "DAILY"
+                : repeatType.trim().toUpperCase(Locale.ROOT);
+        if (!"ONCE".equals(normalized) && !"DAILY".equals(normalized)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Kiểu nhắc lại chỉ nhận ONCE hoặc DAILY.");
+        }
+        return normalized;
+    }
+
+    private boolean isFeedActor(Actor actor) {
+        return actor.getTypeActor() != null
+                && actor.getTypeActor().trim().toUpperCase(Locale.ROOT).equals("FEED");
+    }
+
     private ScheduleResponse toResponse(Schedule schedule) {
         return new ScheduleResponse(schedule.getScheduleId(), schedule.getActor().getActorId(),
-                schedule.getActor().getTypeActor(), schedule.getActor().getDevice().getName(),
-                schedule.getExecutionTime(), schedule.getStatus(), schedule.getMode(), schedule.getNote());
+                schedule.getActor().getTypeActor(), schedule.getActor().getName(),
+                schedule.getActor().getDevice().getName(),
+                schedule.getExecutionTime(), schedule.getStatus(), schedule.getMode(), schedule.getNote(),
+                schedule.getFeedAmount(), schedule.getRepeatType(), schedule.getExecutionDate(),
+                schedule.getIsExecuted());
     }
 }

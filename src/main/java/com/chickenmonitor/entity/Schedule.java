@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.LocalDate;
@@ -29,8 +30,18 @@ public class Schedule {
     @Column(name = "execution_time", nullable = false)
     private LocalTime executionTime; // Ánh xạ với kiểu TIME trong DB
 
+    @Column(name = "execution_date")
+    private LocalDate executionDate;
+
+    @Column(name = "repeat_type", nullable = false, length = 10)
+    @Builder.Default
+    private String repeatType = "DAILY";
+
     @Column(name = "status")
     private Integer status;
+
+    @Column(name = "feed_amount", precision = 10, scale = 3)
+    private BigDecimal feedAmount;
 
     @Column(name = "mode")
     private Integer mode;

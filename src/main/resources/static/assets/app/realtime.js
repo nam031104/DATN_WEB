@@ -15,9 +15,16 @@ export function connectLiveUpdates() {
       const message = JSON.parse(event.data);
       if (
         message.farmId === state.farmId &&
-        ["telemetry", "ackactor","ackthreshold", "response"].includes(message.type)
+        ["telemetry", "ackactor", "ackthreshold", "response"].includes(message.type)
       ) {
         await loadDashboard();
+      }
+      if (
+        message.farmId === state.farmId &&
+        message.type === "feed" &&
+        !document.querySelector('[data-view="feeds"]').hidden
+      ) {
+        window.dispatchEvent(new Event("feed-updated"));
       }
     } catch (error) {
       console.warn("Không đọc được bản tin realtime", error);

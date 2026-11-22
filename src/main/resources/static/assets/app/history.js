@@ -6,7 +6,7 @@ export function renderHistorySensors() {
     ? sensors
         .map(
           (sensor, index) =>
-            `<button type="button" class="history-sensor-button" data-history-sensor="${sensor.sensorId}" style="--sensor-color:${["#75a05f", "#c3973d", "#4f8790", "#b6654f"][index % 4]}"><span></span>${escapeHtml(sensor.typeSensor)}</button>`,
+            `<button type="button" class="history-sensor-button" data-history-sensor="${sensor.sensorId}" style="--sensor-color:${["#75a05f", "#c3973d", "#4f8790", "#b6654f"][index % 4]}"><span></span>${escapeHtml(sensor.name || sensor.typeSensor)}</button>`,
         )
         .join("")
     : '<div class="empty-state">Chưa có dữ liệu cảm biến để thống kê.</div>';
@@ -77,7 +77,7 @@ export function bindHistoryEvents() {
         (item) => item.sensorId === Number(button.dataset.historySensor),
       );
       document.querySelector("#chart-title").textContent =
-        sensor?.typeSensor || "Dữ liệu cảm biến";
+        sensor?.name || sensor?.typeSensor || "Dữ liệu cảm biến";
       document.querySelector("#chart-unit").textContent = sensor?.unit || "";
       const chartArea = document.querySelector("#chart-area");
       const historyTable = document.querySelector("#history-table");

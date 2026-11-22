@@ -37,16 +37,16 @@ public class AdminDeviceController {
         @GetMapping
         public ResponseEntity<?> getProvisionedDevices() {
         return ResponseEntity.ok(deviceRepository.findAll().stream()
-            .map(device -> new DeviceResponse(device.getDeviceId(),
-                device.getFarm() == null ? null : device.getFarm().getFarmId(),
-                device.getDeviceCode(), device.getName(), device.getTypeDevice(), device.getNote()))
-            .toList());
+                    .map(device -> new DeviceResponse(device.getDeviceId(),
+                            device.getFarm() == null ? null : device.getFarm().getFarmId(),
+                            device.getDeviceCode(), device.getName(), device.getTypeDevice(), device.getNote()))
+                    .toList());
         }
 
     @PostMapping("/provision")
     @Transactional
     public ResponseEntity<?> provision(@RequestBody ProvisionDeviceRequest request) {
-        String code = requireText(request.deviceCode(), "Mã thiết bị");
+        String code = requireText(request.deviceCode(), "Mã thiết bị", 100);
         if (deviceRepository.existsByDeviceCode(code)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Mã thiết bị đã tồn tại.");
         }
@@ -62,15 +62,15 @@ public class AdminDeviceController {
         Device device = deviceRepository.save(Device.builder()
                 .farm(farm)
                 .deviceCode(code)
-                .name(requireText(request.name(), "Tên thiết bị"))
-                .typeDevice(requireText(request.typeDevice(), "Loại thiết bị"))
-                .note(request.note())
+                .name(requireText(request.name(), "Tên thiết bị", 50))
+                .typeDevice(requireText(request.typeDevice(), "Loại thiết bị", 255))
+                .note(optionalText(request.note(), "Ghi chú", 255))
                 .build());
         if (request.sensors() != null) {
             request.sensors().forEach(item -> sensorRepository.save(Sensor.builder()
                     .device(device)
-                    .externalCode(requireText(item.externalCode(), "Mã cảm biến"))
-                    .typeSensor(requireText(item.typeSensor(), "Loại cảm biến"))
+                    .externalCode(requireText(item.externalCode(), "Mã cảm biến", 100))
+                    .typeSensor(requireText(item.typeSensor(), "Loại cảm biến", 50))
                     .build()));
         }
 
@@ -84,13 +84,20 @@ public class AdminDeviceController {
                             "Mode actor chỉ được phép là 0, 1 hoặc 2."
                     );
                 }
+                int status = item.status() == null ? 0 : item.status();
+                if (status != 0 && status != 1) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Trạng thái actor chỉ được phép là 0 (tắt) hoặc 1 (bật)."
+                    );
+                }
 
                 actorRepository.save(Actor.builder()
                         .device(device)
-                        .externalCode(requireText(item.externalCode(), "Mã actor"))
-                        .typeActor(requireText(item.typeActor(), "Loại actor"))
+                        .externalCode(requireText(item.externalCode(), "Mã actor", 100))
+                        .typeActor(requireText(item.typeActor(), "Loại actor", 50))
                         .mode(mode)
-                        .status(item.status() == null ? 0 : item.status())
+                        .status(status)
                         .build());
             });
         }
@@ -99,10 +106,22 @@ public class AdminDeviceController {
             "assigned", farm != null));
     }
 
-    private String requireText(String value, String field) {
+    private String requireText(String value, String field, int maxLength) {
         if (value == null || value.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " không được để trống.");
         }
-        return value.trim();
+        return requireMaxLength(value.trim(), field, maxLength);
+    }
+
+    private String optionalText(String value, String field, int maxLength) {
+        return value == null ? null : requireMaxLength(value.trim(), field, maxLength);
+    }
+
+    private String requireMaxLength(String value, String field, int maxLength) {
+        if (value.length() > maxLength) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    field + " không được vượt quá " + maxLength + " ký tự.");
+        }
+        return value;
     }
 }

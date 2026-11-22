@@ -1,5 +1,6 @@
 import { api, state, escapeHtml, notify } from "./core.js";
 import { loadDashboard } from "./dashboard.js";
+import { setPage } from "./navigation.js";
 
 export function openActorConfig(actor) {
   if (actor.mode === 2) {
@@ -15,7 +16,7 @@ export function openActorConfig(actor) {
     .filter((sensor) => sensor.externalCode)
     .map(
       (sensor) =>
-        `<option value="${escapeHtml(sensor.externalCode)}">${escapeHtml(sensor.typeSensor)} · ${escapeHtml(sensor.deviceName)}</option>`,
+        `<option value="${escapeHtml(sensor.externalCode)}">${escapeHtml(sensor.name || sensor.typeSensor)} · ${escapeHtml(sensor.deviceName)}</option>`,
     )
     .join("");
 
@@ -28,7 +29,7 @@ export function openActorConfig(actor) {
   form.elements.thresholdMax.value = actor.thresholdMax ?? "";
 
   document.querySelector("#actor-config-title").textContent =
-    `Cấu hình ${actor.typeActor} · ${actor.deviceName}`;
+    `Cấu hình ${actor.name || actor.typeActor} · ${actor.deviceName}`;
 
   form.hidden = false;
   syncActorModeFields();
@@ -49,8 +50,25 @@ export function bindActorEvents() {
   document
     .querySelector("#actor-list")
     .addEventListener("click", async (event) => {
+      const feed = event.target.closest("[data-actor-feed]");
       const config = event.target.closest("[data-actor-config]");
       const toggle = event.target.closest("[data-actor-toggle]");
+      if (feed) {
+        const actor = state.dashboard?.actors.find(
+          (item) => item.actorId === Number(feed.dataset.actorFeed),
+        );
+        if (!actor || String(actor.typeActor || "").trim().toUpperCase() !== "FEED") {
+          notify("Không tìm thấy bộ cấp thức ăn.");
+          return;
+        }
+        setPage("feeds");
+        const actorSelect = document.querySelector('#feed-command-form [name="actorId"]');
+        actorSelect.value = String(actor.actorId);
+        document.querySelector(".feed-command-panel").scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }
       if (config) {
         const actor = state.dashboard?.actors.find(
           (item) => item.actorId === Number(config.dataset.actorConfig),
@@ -60,34 +78,29 @@ export function bindActorEvents() {
           openActorConfig(actor);
         }
       }
-        if (toggle) {
-            toggle.disabled = true;
-
-            try {
-                const actor = state.dashboard?.actors.find(
-                    (item) => item.actorId === Number(toggle.dataset.actorToggle)
-                );
-
-                if (!actor) {
-                    throw new Error("Không tìm thấy Actor.");
-                }
-
-                await api(`/api/actors/${toggle.dataset.actorToggle}/command`, {
-                    method: "POST",
-                    body: JSON.stringify({
-                        mode: actor.mode,
-                        status: Number(toggle.dataset.nextStatus),
-                    }),
-                });
-
-                notify("Đã gửi lệnh, chờ thiết bị xác nhận.", true);
-
-            } catch (error) {
-                notify(error.message);
-            } finally {
-                toggle.disabled = false;
-            }
+      if (toggle) {
+        toggle.disabled = true;
+        try {
+          const actor = state.dashboard?.actors.find(
+            (item) => item.actorId === Number(toggle.dataset.actorToggle),
+          );
+          if (!actor) {
+            throw new Error("Không tìm thấy Actor.");
+          }
+          await api(`/api/actors/${toggle.dataset.actorToggle}/command`, {
+            method: "POST",
+            body: JSON.stringify({
+              mode: actor.mode,
+              status: Number(toggle.dataset.nextStatus),
+            }),
+          });
+          notify("Đã gửi lệnh, chờ thiết bị xác nhận.", true);
+        } catch (error) {
+          notify(error.message);
+        } finally {
+          toggle.disabled = false;
         }
+      }
     });
   document.querySelector("#cancel-actor-config").addEventListener("click", () => {
     document.querySelector("#actor-config-form").hidden = true;

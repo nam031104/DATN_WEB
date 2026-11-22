@@ -4,10 +4,10 @@ import com.chickenmonitor.dto.MqttDto.TelemetryDto;
 import com.chickenmonitor.entity.Device;
 import com.chickenmonitor.entity.SensorData;
 import com.chickenmonitor.ingestion.LiveUpdateHandler;
-import com.chickenmonitor.ingestion.MqttIntegrationService;
 import com.chickenmonitor.ingestion.MqttMessageHandler;
 import com.chickenmonitor.repository.DeviceRepository;
 import com.chickenmonitor.repository.SensorDataRepository;
+import com.chickenmonitor.service.SensorAlertService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +29,7 @@ public class TelemetryHandler implements MqttMessageHandler {
     private final DeviceRepository deviceRepository;
     private final SensorDataRepository sensorDataRepository;
     private final LiveUpdateHandler liveUpdateHandler;
+    private final SensorAlertService sensorAlertService;
 
     @Override
     @Transactional
@@ -47,6 +48,8 @@ public class TelemetryHandler implements MqttMessageHandler {
             }
 
             sensorDataRepository.saveAll(sensorDataList);
+            sensorDataList.forEach(data ->
+                    sensorAlertService.check(data.getSensor(), data.getValue(), data.getUnit()));
 
             log.info(
                     "Saved {} sensor records for device {}",

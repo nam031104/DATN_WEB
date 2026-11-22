@@ -29,6 +29,9 @@ public class Actor {
     @Column(name = "type_actor", nullable = false, length = 50)
     private String typeActor;
 
+    @Column(name = "name", nullable = false, length = 100)
+    private String name;
+
     @Column(name = "mode")
     private Integer mode; // tinyint trong DB tương ứng với Integer hoặc Byte trong Java
 
@@ -46,4 +49,9 @@ public class Actor {
 
     @OneToMany(mappedBy = "actor", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Schedule> schedules;
+
+    @PrePersist
+    private void defaultNameToType() {
+        if (name == null || name.isBlank()) name = typeActor;
+    }
 }

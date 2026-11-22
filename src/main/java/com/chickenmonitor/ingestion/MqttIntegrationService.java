@@ -1,6 +1,8 @@
 package com.chickenmonitor.ingestion;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.chickenmonitor.dto.MqttDto.ActorPacket;
+import com.chickenmonitor.dto.MqttDto.FeedDto;
 import com.chickenmonitor.dto.MqttDto.SensorPacket;
 import com.chickenmonitor.entity.Actor;
 import com.chickenmonitor.entity.Device;
@@ -43,6 +45,7 @@ public class MqttIntegrationService implements ApplicationRunner, MqttCallbackEx
     private static final String ACK_TOPIC = "chickenmonitor/+/ack";
     private static final String ACKTHRESHOLD_TOPIC = "chickenmonitor/+/ackthreshold";
     private static final String FEEDBUTTON_TOPIC = "chickenmonitor/+/feedbutton";
+    private static final String FEED_TOPIC = "chickenmonitor/+/feed";
     private static final String RESPONSE_TOPIC = "chickenmonitor/+/response";
 
     private final ObjectMapper objectMapper;
@@ -52,6 +55,7 @@ public class MqttIntegrationService implements ApplicationRunner, MqttCallbackEx
     private final ActorRepository actorRepository;
     private final LiveUpdateHandler liveUpdateHandler;
     private final SensorAlertService sensorAlertService;
+    private final FeedCommandTracker feedCommandTracker;
     private final Map<Long, Integer> pendingAutomaticCommands = new ConcurrentHashMap<>();
     private final boolean enabled;
     private final String brokerUrl;
@@ -68,6 +72,7 @@ public class MqttIntegrationService implements ApplicationRunner, MqttCallbackEx
                                   ActorRepository actorRepository,
                                   LiveUpdateHandler liveUpdateHandler,
                                   SensorAlertService sensorAlertService,
+                                  FeedCommandTracker feedCommandTracker,
                                   MqttRouter mqttRouter,
                                   @Value("${app.mqtt.enabled:false}") boolean enabled,
                                   @Value("${app.mqtt.broker-url:tcp://localhost:1883}") String brokerUrl,
@@ -81,6 +86,7 @@ public class MqttIntegrationService implements ApplicationRunner, MqttCallbackEx
         this.actorRepository = actorRepository;
         this.liveUpdateHandler = liveUpdateHandler;
         this.sensorAlertService = sensorAlertService;
+        this.feedCommandTracker = feedCommandTracker;
         this.enabled = enabled;
         this.brokerUrl = brokerUrl;
         this.clientId = clientId;
@@ -134,6 +140,7 @@ public class MqttIntegrationService implements ApplicationRunner, MqttCallbackEx
             client.subscribe(TELEMETRY_TOPIC, 1);
             client.subscribe(ACKTHRESHOLD_TOPIC, 1);
             client.subscribe(FEEDBUTTON_TOPIC, 1);
+            client.subscribe(FEED_TOPIC, 1);
             client.subscribe(RESPONSE_TOPIC, 1);
             log.info("Subscribed to device registration and telemetry topics at {}", serverURI);
         } catch (MqttException exception) {
@@ -320,6 +327,8 @@ public class MqttIntegrationService implements ApplicationRunner, MqttCallbackEx
             );
         }
     }
+
+
     public void publishThreshold(Actor actor, int mode, String sourceSensorCode,
                                         Double thresholdMin, Double thresholdMax) {
         if (!enabled || client == null || !client.isConnected()) {
@@ -338,6 +347,38 @@ public class MqttIntegrationService implements ApplicationRunner, MqttCallbackEx
             client.publish(topic, message);
         } catch (Exception exception) {
             throw new IllegalStateException("Không gửi được cấu hình MQTT.", exception);
+        }
+    }
+
+    public void publishFeed(Device device, Actor actor, java.math.BigDecimal load) {
+        if (!enabled || client == null || !client.isConnected()) {
+            throw new IllegalStateException("MQTT broker chưa kết nối; chưa gửi được lệnh cấp thức ăn.");
+        }
+        if (device == null || device.getDeviceCode() == null || device.getDeviceCode().isBlank()) {
+            throw new IllegalArgumentException("Thiết bị chưa có mã MQTT hợp lệ.");
+        }
+        if (actor == null || actor.getExternalCode() == null || actor.getExternalCode().isBlank()) {
+            throw new IllegalArgumentException("Bộ cấp thức ăn chưa có mã actor hợp lệ.");
+        }
+        if (actor.getDevice() == null || !actor.getDevice().getDeviceId().equals(device.getDeviceId())) {
+            throw new IllegalArgumentException("Bộ cấp thức ăn không thuộc thiết bị đã chọn.");
+        }
+        if (load == null || load.signum() <= 0) {
+            throw new IllegalArgumentException("Lượng thức ăn phải lớn hơn 0.");
+        }
+
+        FeedDto command = new FeedDto(device.getDeviceCode(), actor.getExternalCode(), load);
+        try {
+            Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("idDevice", command.idDevice());
+            payload.put("code", command.code());
+            payload.put("load", command.load());
+            String topic = "chickenmonitor/" + device.getDeviceCode() + "/feedweb";
+            MqttMessage message = new MqttMessage(objectMapper.writeValueAsBytes(payload));
+            message.setQos(1);
+            client.publish(topic, message);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Không gửi được lệnh cấp thức ăn qua MQTT.", exception);
         }
     }
 

@@ -49,7 +49,7 @@ public class LiveUpdateHandler extends TextWebSocketHandler {
 
     public void sendToUser(String username, Object payload) {
         Set<WebSocketSession> sessions = sessionsByUsername.get(username);
-
+        if (sessions == null || sessions.isEmpty()) return;
 
         // Bước 1: Chuyển payload thành JSON
         final String json;

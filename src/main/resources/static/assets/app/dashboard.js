@@ -156,7 +156,7 @@ function renderSensors(sensors) {
           ? "sensor-empty-value"
           : "";
 
-      const sensorName = escapeHtml(sensor.typeSensor || "Cảm biến");
+      const sensorName = escapeHtml(sensor.name || sensor.typeSensor || "Cảm biến");
       const deviceName = escapeHtml(sensor.deviceName || "Thiết bị");
       const unit = escapeHtml(sensor.unit || "");
 
@@ -206,6 +206,8 @@ function renderActors(actors) {
 
   actorList.innerHTML = actors
     .map((actor) => {
+      const isFeedActor =
+        String(actor.typeActor || "").trim().toUpperCase() === "FEED";
       const mode = Number(actor.mode);
       const status = Number(actor.status);
 
@@ -223,7 +225,7 @@ function renderActors(actors) {
 
       // Mode 2 không được phép thay đổi cấu hình
       const configButton =
-        mode !== 2
+        !isFeedActor && mode !== 2
           ? `
             <button
               type="button"
@@ -233,6 +235,17 @@ function renderActors(actors) {
             </button>
           `
           : "";
+      const controlButton = isFeedActor
+        ? `<button type="button" data-actor-feed="${actor.actorId}">Cho ăn</button>`
+        : `
+          <button
+            type="button"
+            data-actor-toggle="${actor.actorId}"
+            data-next-status="${isOn ? 0 : 1}"
+          >
+            ${isOn ? "Tắt" : "Bật"}
+          </button>
+        `;
 
       return `
         <article class="actor-card">
@@ -243,31 +256,22 @@ function renderActors(actors) {
 
           <div class="actor-info">
             <strong>
-              ${escapeHtml(actor.typeActor || "Actor")}
+              ${escapeHtml(actor.name || actor.typeActor || "Actor")}
             </strong>
 
             <small>
               ${escapeHtml(actor.deviceName || "Thiết bị")}
-              · ${modeName}
+              ${isFeedActor ? "· Bộ cấp thức ăn" : `· ${modeName}`}
             </small>
           </div>
 
-          <span class="actor-state ${isOn ? "is-on" : ""}">
+          ${isFeedActor ? "" : `<span class="actor-state ${isOn ? "is-on" : ""}">
             ${isOn ? "ĐANG BẬT" : "ĐANG TẮT"}
-          </span>
+          </span>`}
 
           <div class="actor-actions">
-
-            <button
-              type="button"
-              data-actor-toggle="${actor.actorId}"
-              data-next-status="${isOn ? 0 : 1}"
-            >
-              ${isOn ? "Tắt" : "Bật"}
-            </button>
-
+            ${controlButton}
             ${configButton}
-
           </div>
 
         </article>

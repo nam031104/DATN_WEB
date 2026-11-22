@@ -45,6 +45,7 @@ const ACTOR_TYPES = [
   { value: "LIGHT", label: "LIGHT" },
   { value: "FAN", label: "FAN" },
   { value: "SERVO", label: "SERVO" },
+  { value: "FEED", label: "FEED" },
 ];
 
 function createTypeOptions(types) {
@@ -89,7 +90,7 @@ function addHardwareRow(containerId, type) {
       <input
         type="text"
         data-custom-type
-        maxlength="100"
+        maxlength="50"
         placeholder="Nhập loại thiết bị"
       />
     </label>
@@ -221,21 +222,6 @@ async function loadFarmsForUser(userId, select) {
   } catch (error) {
     select.innerHTML = `<option value="">${escapeHtml(error.message)}</option>`;
   }
-}
-
-function parseHardwareRows(text, sensor = false) {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [code, type] = line.split(":").map((part) => part.trim());
-      if (!code || !type)
-        throw new Error("Mỗi dòng linh kiện cần có dạng mã:type.");
-      return sensor
-        ? { externalCode: code, typeSensor: type }
-        : { externalCode: code, typeActor: type, mode: 0, status: 0 };
-    });
 }
 
 async function renderAdmin() {
@@ -371,6 +357,9 @@ document
         sensors: getHardwareRows("sensor-rows", "sensor"),
         actors: getHardwareRows("actor-rows", "actor"),
       };
+      if (payload.userId && !payload.farmId) {
+        throw new Error("Người dùng được gán cần có chuồng. Chọn cả người dùng và chuồng, hoặc để trống cả hai.");
+      }
 
       await api("/api/admin/devices/provision", {
         method: "POST",
@@ -378,6 +367,9 @@ document
       });
 
       form.reset();
+      document
+        .querySelector("#admin-device-form [name=userId]")
+        .dispatchEvent(new Event("change"));
 
       document.querySelector("#sensor-rows").innerHTML = "";
       document.querySelector("#actor-rows").innerHTML = "";

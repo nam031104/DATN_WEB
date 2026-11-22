@@ -1,7 +1,11 @@
 package com.chickenmonitor.repository;
 
 import com.chickenmonitor.entity.Sensor;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -15,4 +19,8 @@ public interface SensorRepository extends JpaRepository<Sensor, Long> {
     Optional<Sensor> findBySensorIdAndDeviceFarmUserUserId(Long sensorId, Long userId);
 
     Optional<Sensor> findByDeviceDeviceIdAndExternalCode(Long deviceId, String externalCode);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Sensor s where s.sensorId = :sensorId")
+    Optional<Sensor> findByIdForUpdate(@Param("sensorId") Long sensorId);
 }

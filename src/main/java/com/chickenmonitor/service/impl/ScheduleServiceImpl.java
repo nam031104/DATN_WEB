@@ -36,7 +36,10 @@ public class ScheduleServiceImpl implements ScheduleService {
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy Schedule với ID: " + id));
 
         schedule.setExecutionTime(scheduleDetails.getExecutionTime());
+        schedule.setExecutionDate(scheduleDetails.getExecutionDate());
+        schedule.setRepeatType(scheduleDetails.getRepeatType());
         schedule.setStatus(scheduleDetails.getStatus());
+        schedule.setFeedAmount(scheduleDetails.getFeedAmount());
         schedule.setMode(scheduleDetails.getMode());
         schedule.setIsExecuted(scheduleDetails.getIsExecuted());
         schedule.setNote(scheduleDetails.getNote());

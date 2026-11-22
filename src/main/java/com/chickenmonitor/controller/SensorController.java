@@ -3,6 +3,8 @@ package com.chickenmonitor.controller;
 import com.chickenmonitor.entity.Sensor;
 import com.chickenmonitor.entity.SensorData;
 import com.chickenmonitor.entity.User;
+import com.chickenmonitor.dto.request.DisplayNameRequest;
+import com.chickenmonitor.dto.request.SensorAlertConfigRequest;
 import com.chickenmonitor.dto.response.SensorDataResponse;
 import com.chickenmonitor.dto.response.SensorResponse;
 import com.chickenmonitor.repository.DeviceRepository;
@@ -43,6 +45,46 @@ public class SensorController {
     @GetMapping("/{id}")
     public ResponseEntity<SensorResponse> getSensorById(@PathVariable Long id, Authentication authentication) {
         return ResponseEntity.ok(toResponse(ownedSensor(id, authentication)));
+    }
+
+    @PutMapping("/{id}/name")
+    public ResponseEntity<SensorResponse> updateName(
+            @PathVariable Long id, @RequestBody DisplayNameRequest request,
+            Authentication authentication) {
+        Sensor sensor = ownedSensor(id, authentication);
+        sensor.setName(requireDisplayName(request.name()));
+        return ResponseEntity.ok(toResponse(sensorRepository.save(sensor)));
+    }
+
+    @PutMapping("/{id}/alert-config")
+    public ResponseEntity<SensorResponse> updateAlertConfig(
+            @PathVariable Long id, @RequestBody SensorAlertConfigRequest request,
+            Authentication authentication) {
+        Sensor sensor = ownedSensor(id, authentication);
+        if (request.thresholdMin() == null || request.normalMin() == null
+                || request.normalMax() == null || request.thresholdMax() == null
+                || !Double.isFinite(request.thresholdMin()) || !Double.isFinite(request.normalMin())
+                || !Double.isFinite(request.normalMax()) || !Double.isFinite(request.thresholdMax())
+                || request.thresholdMin() >= request.normalMin()
+                || request.normalMin() > request.normalMax()
+                || request.normalMax() >= request.thresholdMax()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ngưỡng cần thỏa mãn: tối thiểu < hồi phục tối thiểu <= hồi phục tối đa < tối đa.");
+        }
+        if (request.alertCooldownMinutes() == null || request.alertCooldownMinutes() < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Thời gian nhắc lại phải ít nhất 1 phút.");
+        }
+
+        sensor.setThresholdMin(request.thresholdMin());
+        sensor.setNormalMin(request.normalMin());
+        sensor.setNormalMax(request.normalMax());
+        sensor.setThresholdMax(request.thresholdMax());
+        sensor.setAlertCooldownMinutes(request.alertCooldownMinutes());
+        sensor.setAlertState(0);
+        sensor.setRecoveryCount(0);
+        sensor.setLastAlertAt(null);
+        return ResponseEntity.ok(toResponse(sensorRepository.save(sensor)));
     }
 
     @DeleteMapping("/{id}")
@@ -88,6 +130,16 @@ public class SensorController {
 
     private SensorResponse toResponse(Sensor sensor) {
         return new SensorResponse(sensor.getSensorId(), sensor.getExternalCode(), sensor.getTypeSensor(),
-                sensor.getDevice().getDeviceId());
+                sensor.getName(), sensor.getDevice().getDeviceId(), sensor.getThresholdMin(), sensor.getThresholdMax(),
+                sensor.getNormalMin(), sensor.getNormalMax(), sensor.getAlertState(),
+                sensor.getAlertCooldownMinutes(), sensor.getRecoveryCount());
+    }
+
+    private String requireDisplayName(String name) {
+        if (name == null || name.isBlank() || name.trim().length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Tên hiển thị cảm biến phải có từ 1 đến 100 ký tự.");
+        }
+        return name.trim();
     }
 }

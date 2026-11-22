@@ -28,6 +28,7 @@ public class MqttRouter {
                 "ack", ackHandler,
                 "ackthreshold", ackThresholdHandler,
                 "feed", feedHandler,
+                "feedbutton", feedHandler,
                 "response", responseHandler
         );
     }

@@ -16,6 +16,8 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
 
     Optional<Device> findByDeviceIdAndFarmUserUserId(Long deviceId, Long userId);
 
+    Optional<Device> findByDeviceIdAndFarmFarmId(Long deviceId, Long farmId);
+
     Optional<Device> findByDeviceCode(String deviceCode);
 
     boolean existsByDeviceCode(String deviceCode);

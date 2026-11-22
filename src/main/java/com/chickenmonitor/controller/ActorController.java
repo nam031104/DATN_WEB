@@ -2,6 +2,7 @@ package com.chickenmonitor.controller;
 
 import com.chickenmonitor.entity.Actor;
 import com.chickenmonitor.dto.request.ActorCommandRequest;
+import com.chickenmonitor.dto.request.DisplayNameRequest;
 import com.chickenmonitor.dto.request.ActorModeRequest;
 import com.chickenmonitor.dto.response.ActorResponse;
 import com.chickenmonitor.entity.User;
@@ -27,6 +28,25 @@ public class ActorController {
     private final ActorRepository actorRepository;
     private final UserRepository userRepository;
     private final MqttIntegrationService mqttIntegrationService;
+
+    @PutMapping("/{id}/name")
+    public ResponseEntity<ActorResponse> updateName(@PathVariable Long id,
+                                                     @RequestBody DisplayNameRequest request,
+                                                     Authentication authentication) {
+        User user = userRepository.findByUsername(authentication.getName())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        Actor actor = actorRepository.findByActorIdAndDeviceFarmUserUserId(id, user.getUserId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (request.name() == null || request.name().isBlank() || request.name().trim().length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Tên hiển thị actor phải có từ 1 đến 100 ký tự.");
+        }
+        actor.setName(request.name().trim());
+        Actor saved = actorRepository.save(actor);
+        return ResponseEntity.ok(new ActorResponse(saved.getActorId(), saved.getExternalCode(),
+                saved.getTypeActor(), saved.getName(), saved.getMode(), saved.getStatus(),
+                saved.getDevice().getDeviceId()));
+    }
 
     @Transactional
     @PutMapping("/{id}/mode")
@@ -72,7 +92,7 @@ public class ActorController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         return ResponseEntity.ok(actorRepository.findByDeviceDeviceIdAndDeviceFarmUserUserId(deviceId, user.getUserId())
             .stream().map(actor -> new ActorResponse(actor.getActorId(), actor.getExternalCode(),
-                actor.getTypeActor(), actor.getMode(), actor.getStatus(), actor.getDevice().getDeviceId()))
+                actor.getTypeActor(), actor.getName(), actor.getMode(), actor.getStatus(), actor.getDevice().getDeviceId()))
             .toList());
     }
 
