@@ -65,6 +65,13 @@ public class SecurityConfig {
                                                    DaoAuthenticationProvider authenticationProvider) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.disable())
+                        .addHeaderWriter((request, response) -> {
+                            String path = request.getRequestURI().substring(request.getContextPath().length());
+                            boolean cameraView = path.matches("/cameras/[A-Za-z0-9_-]{1,64}/(recordings)?");
+                            response.setHeader("X-Frame-Options", cameraView ? "SAMEORIGIN" : "DENY");
+                        }))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -73,6 +80,7 @@ public class SecurityConfig {
                     .requestMatchers("/", "/index.html", "/dashboard.html", "/assets/**", "/css/**", "/js/**", "/images/**", "/webjars/**",
                         "/api/auth/login", "/api/auth/register", "/api/auth/logout", "/api/current-user")
                         .permitAll()
+                        .requestMatchers("/api/camera-edge/**").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/users/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

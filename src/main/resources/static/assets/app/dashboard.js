@@ -297,10 +297,9 @@ function renderCameras(cameras) {
   cameraGrid.innerHTML = cameras
     .map(
       (camera, index) => `
-        <button
-          class="camera-tile"
-          type="button"
-          data-camera-device="${camera.deviceId}"
+        <a
+          class="camera-tile camera-open-link"
+          href="/api/cameras/${encodeURIComponent(camera.deviceId)}/ai/view"
         >
 
           <span class="camera-feed ${
@@ -327,7 +326,7 @@ function renderCameras(cameras) {
 
           </span>
 
-        </button>
+        </a>
       `
     )
     .join("");

@@ -13,6 +13,9 @@ export function connectLiveUpdates() {
   liveSocket.addEventListener("message", async (event) => {
     try {
       const message = JSON.parse(event.data);
+      if (message.type === "camera-alert") {
+        window.dispatchEvent(new CustomEvent("camera-ai-alert", { detail: message }));
+      }
       if (
         message.farmId === state.farmId &&
         ["telemetry", "ackactor", "ackthreshold", "response"].includes(message.type)

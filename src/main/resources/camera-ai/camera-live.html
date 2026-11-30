@@ -1,0 +1,218 @@
+
+<!doctype html><html lang="vi"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDGE_CAMERA_NAME · Trực tiếp</title>
+<link rel="stylesheet" href="/assets/camera-view.css">
+<body class="camera-page">
+<header class="camera-page-header">
+<div><a class="dashboard-back" href="/dashboard.html"><span aria-hidden="true">←</span> Về dashboard</a><h1>EDGE_CAMERA_NAME</h1></div>
+<nav class="camera-page-tabs" aria-label="Chế độ xem"><strong aria-current="page">Trực tiếp</strong><a href="/cameras/EDGE_CAMERA_CODE/recordings">Xem lại</a></nav>
+</header>
+<main>
+<div class="camera-live-grid">
+<section class="camera-panel camera-stage" aria-labelledby="live-title">
+  <div class="camera-stage-bar">
+    <h2 id="live-title">Luồng video</h2>
+    <p id="connection" role="status">Đang kết nối</p>
+  </div>
+  <div class="camera-screen" id="live-screen">
+    <p id="video-placeholder">Đang chờ luồng video…</p>
+    <img id="video" alt="Luồng video giám sát" hidden>
+    <video id="original-video" controls autoplay playsinline hidden></video>
+  </div>
+  <button id="open-original" type="button" hidden>Mở luồng camera gốc</button>
+</section>
+<section class="camera-panel" aria-labelledby="metrics-title">
+  <h2 id="metrics-title">Số liệu giám sát</h2>
+  <dl id="metrics"></dl>
+</section>
+</div>
+<div class="camera-info">
+<details class="camera-panel">
+<summary>Cách đọc số liệu và màu trên video</summary>
+<ul>
+<li><strong>Gà trong vùng</strong> là số gà AI đếm được trong khung hình hiện tại, bên trong đường viền xanh dương.</li>
+<li><strong>ID đã thấy</strong> là số mã theo dõi từng xuất hiện trong vùng từ đầu phiên. Một con có thể được cấp mã mới khi mất dấu.</li>
+<li><strong>Di chuyển, ít vận động và chưa xác định</strong> là ba nhóm cộng lại bằng số gà trong vùng. Chưa xác định thường do mới thấy hoặc theo dõi chưa đủ lâu.</li>
+<li><strong>Quanh máng</strong> đếm gà ở trong vùng viền xanh ngọc đủ lâu theo cấu hình (mặc định 5 giây). Con ở quanh máng vẫn thuộc một trong ba nhóm vận động.</li>
+<li><strong>Tụ tập</strong> báo khi gà tập trung đủ lâu trong một phần của vùng theo dõi. Dấu — nghĩa là chưa có số liệu.</li>
+<li><strong>Cấp cám mô phỏng</strong> hiển thị trạng thái chu kỳ, số gà đã chốt và lượng cám tính bằng gram.</li>
+<li><strong>Trên video</strong>, khung xanh lá là gà trong vùng, cam là ngoài vùng, đỏ là cảnh báo bất động. Chấm đỏ là tâm khung. Số cạnh khung là ID. Số xanh ngọc là số gà ngoài vùng máng trong từng ô của lưới 3 × 3.</li>
+</ul>
+</details>
+<section class="camera-panel"><h2>Sự kiện gần đây</h2><ul id="events"></ul></section>
+<details class="camera-panel camera-history" id="camera-history">
+<summary>Cảnh báo AI đã lưu</summary>
+<ul id="saved-alerts"></ul>
+<nav id="saved-alert-pages" aria-label="Trang cảnh báo" hidden></nav>
+</details>
+</div>
+</main>
+<script>
+const cameraBase="/cameras/EDGE_CAMERA_CODE";
+const connection=document.getElementById('connection'), video=document.getElementById('video');
+const placeholder=document.getElementById('video-placeholder');
+const screen=document.getElementById('live-screen');
+const originalVideo=document.getElementById('original-video'), originalButton=document.getElementById('open-original');
+let usingOriginal=false, originalPlayer;
+const metrics=document.getElementById('metrics'), eventsList=document.getElementById('events');
+const fields={current_count:'Gà trong vùng',unique_ids:'ID đã thấy',moving_count:'Di chuyển',
+inactive_count:'Ít vận động',unknown_count:'Chưa xác định',at_feeder_count:'Quanh máng',
+crowding:'Tụ tập',feeding_state:'Cấp cám mô phỏng',locked_count:'Số gà đã chốt',feed_amount_gram:'Cám mô phỏng (g)'};
+const cameraLabels={STARTING:'Đang khởi động',ONLINE:'Đang xử lý',OFFLINE:'Camera mất kết nối',
+EOF:'Đã hết video',STOPPED:'Đã dừng',ERROR:'Lỗi xử lý video'};
+const feedLabels={IDLE:'Chưa có chu kỳ',COLLECTING:'Đang lấy mẫu',CONFIRMATION_REQUIRED:'Chờ xác nhận',
+LOCKED:'Đã chốt',DISPENSING:'Đang mô phỏng',DONE:'Hoàn tất',ERROR:'Có lỗi'};
+function clearVideo(){
+ video.hidden=true;
+ placeholder.hidden=false;
+ placeholder.textContent=connection.textContent;
+ video.removeAttribute('src');
+ delete video.dataset.session;
+}
+async function refresh(){
+ if(usingOriginal) return;
+ try{
+  const response=await fetch(cameraBase+'/api/status',{cache:'no-store'});
+  if(!response.ok) throw Error();
+  const s=await response.json();
+  if(usingOriginal) return;
+  originalButton.hidden=s.valid;
+  const source={recorded:'Video ghi hình',live:'Camera trực tiếp'}[s.source];
+  connection.dataset.online=String(Boolean(s.valid));
+  connection.textContent=[cameraLabels[s.camera_status] ?? s.camera_status,source].filter(Boolean).join(' · ');
+  if(s.valid){
+    if(video.dataset.session!==s.session_id || !video.hasAttribute('src')){
+      video.src=cameraBase+'/video_feed?session='+encodeURIComponent(s.session_id);
+      video.dataset.session=s.session_id;
+    }
+    video.hidden=false;
+    placeholder.hidden=true;
+  }else clearVideo();
+  metrics.replaceChildren(...Object.entries(fields).map(([key,label])=>{
+    const item=document.createElement('div'), term=document.createElement('dt'), detail=document.createElement('dd');
+    const value=s[key];
+    term.textContent=label;
+    detail.textContent=value==null?'—':key==='feeding_state'?(feedLabels[value] ?? value):
+      typeof value==='boolean'?(value?'Có':'Không'):value;
+    item.append(term,detail);
+    return item;
+  }));
+  const recent=await fetch(cameraBase+'/api/alerts',{cache:'no-store'});
+  if(!recent.ok) return;
+  const events=await recent.json();
+  const entries=events.slice(0,10).map(e=>{
+    const item=document.createElement('li');
+    item.textContent=e.timestamp+' · '+e.message;
+    return item;
+  });
+  if(!entries.length){
+    const item=document.createElement('li');
+    item.textContent='Chưa có sự kiện.';
+    entries.push(item);
+  }
+  eventsList.replaceChildren(...entries);
+ } catch {
+   if(usingOriginal) return;
+   connection.textContent='Mất kết nối với máy chủ AI';
+   connection.dataset.online='false';
+   originalButton.hidden=false;
+   clearVideo();
+   metrics.replaceChildren();
+   eventsList.replaceChildren();
+ } finally {if(!usingOriginal) setTimeout(refresh,2000);}
+}
+video.addEventListener('error',()=>{
+ clearVideo();
+ originalButton.hidden=false;
+});
+function fitVideo(width,height){
+ if(width>0 && height>0) screen.style.setProperty('--camera-aspect',width+' / '+height);
+}
+video.addEventListener('load',()=>fitVideo(video.naturalWidth,video.naturalHeight));
+originalVideo.addEventListener('loadedmetadata',()=>fitVideo(originalVideo.videoWidth,originalVideo.videoHeight));
+originalButton.addEventListener('click',async()=>{
+ usingOriginal=true;
+ originalButton.hidden=true;
+ connection.textContent='Đang mở luồng camera gốc…';
+ clearVideo();
+ try{
+  const response=await fetch('/api/cameras/EDGE_DEVICE_ID/stream',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:'{}'});
+  if(!response.ok) throw Error();
+  const {streamUrl}=await response.json();
+  if(new URL(streamUrl).pathname.toLowerCase().endsWith('.m3u8')
+      && !originalVideo.canPlayType('application/vnd.apple.mpegurl')){
+    if(!window.Hls) await new Promise((resolve,reject)=>{
+      const library=document.createElement('script');
+      library.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+      library.onload=resolve;library.onerror=reject;document.head.append(library);
+    });
+    if(!window.Hls?.isSupported()) throw Error();
+    originalPlayer=new window.Hls();
+    originalPlayer.loadSource(streamUrl);
+    originalPlayer.attachMedia(originalVideo);
+  }else originalVideo.src=streamUrl;
+  placeholder.hidden=true;
+  originalVideo.hidden=false;
+  connection.textContent='Đang xem luồng camera gốc';
+  connection.dataset.online='true';
+ }catch{
+  connection.textContent='Không mở được luồng camera gốc.';
+  placeholder.textContent=connection.textContent;
+  originalButton.hidden=false;
+ }
+});
+window.addEventListener('pagehide',()=>originalPlayer?.destroy());
+const historyPanel=document.getElementById('camera-history');
+const alertPages=document.getElementById('saved-alert-pages');
+let activePage=0, alertRequest=0;
+historyPanel.addEventListener('toggle',()=>{
+ if(historyPanel.open && !activePage) loadAlertPage(1);
+});
+async function loadAlertPage(page){
+ const requestId=++alertRequest;
+ const list=document.getElementById('saved-alerts');
+ try{
+  const response=await fetch('/api/cameras/EDGE_DEVICE_ID/ai/alerts?page='+page,{cache:'no-store'});
+  if(!response.ok) throw Error();
+  const result=await response.json();
+  if(requestId!==alertRequest) return;
+  activePage=result.page;
+  list.replaceChildren(...result.items.map(alert=>{
+    const li=document.createElement('li'), link=document.createElement('a');
+    link.href=cameraBase+'/recordings?at='+encodeURIComponent(alert.timestamp);
+    link.textContent=new Date(alert.timestamp).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+
+      ' · '+(alert.event==='CROWDING'?'Tụ tập':'Bất động');
+    li.append(link);return li;
+  }));
+  if(!result.items.length) list.textContent='Chưa có cảnh báo đã lưu.';
+  alertPages.replaceChildren();
+  alertPages.hidden=result.totalPages<=1;
+  const numbers=new Set([1,result.totalPages]);
+  for(let n=Math.max(1,activePage-2);n<=Math.min(result.totalPages,activePage+2);n++) numbers.add(n);
+  let previous=0;
+  for(const n of [...numbers].filter(n=>n>0).sort((a,b)=>a-b)){
+    if(n>previous+1){
+      const gap=document.createElement('span');
+      gap.textContent='…';
+      alertPages.append(gap);
+    }
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=n;
+    button.setAttribute('aria-label','Trang '+n);
+    if(n===activePage) button.setAttribute('aria-current','page');
+    button.onclick=()=>loadAlertPage(n);
+    alertPages.append(button);
+    previous=n;
+  }
+ }catch{
+  if(requestId===alertRequest) list.textContent='Chưa tải được cảnh báo đã lưu.';
+ }
+}
+refresh();
+</script>
+
+</body>
+</html>

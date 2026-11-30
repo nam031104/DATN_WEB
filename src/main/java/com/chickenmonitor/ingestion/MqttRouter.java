@@ -21,7 +21,9 @@ public class MqttRouter {
             AckHandler ackHandler,
             AckThresholdHandler ackThresholdHandler,
             FeedHandler feedHandler,
-            ResponseHandler responseHandler
+            ResponseHandler responseHandler,
+            CameraReplyHandler cameraReplyHandler,
+            CameraAlertHandler cameraAlertHandler
     ) {
         this.handlers = Map.of(
                 "telemetry", telemetry,
@@ -29,7 +31,9 @@ public class MqttRouter {
                 "ackthreshold", ackThresholdHandler,
                 "feed", feedHandler,
                 "feedbutton", feedHandler,
-                "response", responseHandler
+                "response", responseHandler,
+                "cam/reply", cameraReplyHandler,
+                "cam/alert", cameraAlertHandler
         );
     }
 

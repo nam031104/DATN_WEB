@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EDGE_CAMERA_NAME · Xem lại</title>
+<link rel="stylesheet" href="/assets/camera-view.css">
+<body class="camera-page camera-page-replay">
+<header class="camera-page-header">
+<div><a class="dashboard-back" href="/dashboard.html"><span aria-hidden="true">←</span> Về dashboard</a><h1>EDGE_CAMERA_NAME</h1></div>
+<nav class="camera-page-tabs" aria-label="Chế độ xem"><a href="/cameras/EDGE_CAMERA_CODE/">Trực tiếp</a><strong aria-current="page">Xem lại</strong></nav>
+</header>
+<main>
+<form id="filter" class="camera-panel">
+  <label>Ngày <input type="date" id="day" value="EDGE_TODAY" required></label>
+  <label>Từ <input type="time" id="from" value="00:00" step="1" required></label>
+  <label>Đến <input type="time" id="until" value="23:59:59" step="1" required></label>
+  <button>Xem khoảng này</button>
+</form>
+<section class="camera-panel camera-stage" id="replay-stage" aria-labelledby="replay-title">
+<div class="camera-stage-bar">
+  <h2 id="replay-title">Video đã ghi</h2>
+  <p id="message" role="status"></p>
+</div>
+<div class="camera-screen" id="replay-screen">
+  <video id="player" controls playsinline></video>
+</div>
+</section>
+<section class="camera-tools camera-panel" aria-label="Điều khiển và thanh thời gian">
+<div class="controls">
+  <button type="button" id="previous">← Đoạn trước</button>
+  <button type="button" id="back">−10 giây</button>
+  <button type="button" id="forward">+10 giây</button>
+  <button type="button" id="next">Đoạn sau →</button>
+  <label>Tốc độ <select id="speed">
+    <option value=".5">0,5×</option><option value="1" selected>1×</option>
+    <option value="1.5">1,5×</option><option value="2">2×</option>
+  </select></label>
+  <output id="time"></output>
+</div>
+<div id="bar" aria-label="Xanh là có video, cam là có cảnh báo"></div>
+<input id="timeline" type="range" step="0.1" aria-label="Tua theo giờ ghi">
+<p class="camera-legend">Xanh là có video đã lưu. Bấm dấu cam để đến mốc cảnh báo. Giờ Việt Nam (UTC+7).</p>
+</section>
+<div class="library-heading">
+  <h2>Video đã lưu</h2>
+  <button id="show-alerts" type="button" aria-pressed="false">Chỉ xem cảnh báo</button>
+</div>
+<section id="alerts" class="camera-panel" aria-label="Mốc cảnh báo" hidden>
+  <div id="alert-items"></div>
+  <button id="load-alerts" type="button" hidden>Tải thêm cảnh báo</button>
+</section>
+<div id="library"></div>
+</main>
+<script>
+const cameraBase="/cameras/EDGE_CAMERA_CODE";
+const byId=id=>document.getElementById(id);
+const player=byId('player'), timeline=byId('timeline'), message=byId('message');
+const replayStage=byId('replay-stage');
+player.addEventListener('loadedmetadata',()=>{
+  if(player.videoWidth && player.videoHeight){
+    replayStage.style.setProperty('--replay-ratio',String(player.videoWidth/player.videoHeight));
+  }
+});
+const day=byId('day'), speed=byId('speed'), time=byId('time');
+let clips=[], current, selectionStart=0, selectionEnd=86400, requestId=0;
+let alertOnly=false;
+let alertPosition=null;
+const alertPageSize=10;
+let alertMoments=[], shownAlerts=0;
+const seconds=value=>value.split(':').reduce((total,part)=>total*60+Number(part),0);
+function clock(value){
+  const total=Math.max(0,Math.floor(value));
+  return [Math.floor(total/3600),Math.floor(total/60)%60,total%60]
+    .map(part=>String(part).padStart(2,'0')).join(':');
+}
+function showTime(value){timeline.value=value;time.value=clock(value);}
+function jump(value, autoplay=false, selectedClip=null){
+  let clip=selectedClip ?? clips.find(item=>item.first<=value && value<item.last);
+  if(!clip) clip=clips.find(item=>item.first>=value);
+  if(!clip){message.textContent='Không có video tại mốc này.';return;}
+  const target=Math.max(value,clip.first);
+  showTime(target);
+  message.textContent=(clip.source==='recorded'?'Video nguồn đã chạy AI':'Bản ghi từ nguồn trực tiếp')+
+    ' · '+clock(clip.first)+' – '+clock(clip.last);
+  if(current!==clip){
+    current=clip;
+    updateSelection();
+    player.src=clip.url;
+    player.onloadedmetadata=()=>{
+      player.currentTime=target-clip.offset;
+      player.playbackRate=Number(speed.value);
+      if(autoplay) player.play().catch(()=>{});
+    };
+  }else if(player.readyState){
+    player.currentTime=target-clip.offset;
+    if(autoplay) player.play().catch(()=>{});
+  }
+}
+function moveClip(direction, autoplay){
+  const target=clips[clips.indexOf(current)+direction];
+  if(target) jump(target.first,autoplay,target);
+  else {
+    player.pause();
+    message.textContent='Đã hết video trong khoảng đã chọn.';
+  }
+}
+function updateSelection(){
+  const index=clips.indexOf(current);
+  byId('previous').disabled=index<=0;
+  byId('next').disabled=index<0 || index>=clips.length-1;
+  byId('library').querySelectorAll('.clip').forEach(button=>{
+    button.setAttribute('aria-current',String(button.dataset.clip===current?.clip));
+  });
+}
+player.addEventListener('ended',()=>moveClip(1,true));
+byId('previous').onclick=()=>moveClip(-1,true);
+byId('next').onclick=()=>moveClip(1,true);
+player.addEventListener('timeupdate',()=>{
+  if(!current || player.seeking) return;
+  const position=current.offset+player.currentTime;
+  if(position>=selectionEnd){player.pause();return;}
+  if(position<current.first){player.currentTime=current.first-current.offset;return;}
+  showTime(position);
+});
+player.addEventListener('error',()=>{
+  if(current) message.textContent='Không phát được đoạn video này.';
+});
+speed.addEventListener('change',()=>{player.playbackRate=Number(speed.value);});
+timeline.addEventListener('input',()=>{time.value=clock(Number(timeline.value));});
+timeline.addEventListener('change',()=>jump(Number(timeline.value),!player.paused));
+byId('back').onclick=()=>jump(Math.max(selectionStart,Number(timeline.value)-10),!player.paused);
+byId('forward').onclick=()=>jump(Math.min(selectionEnd-.05,Number(timeline.value)+10),!player.paused);
+function layout(){
+  const bar=byId('bar');
+  bar.replaceChildren();
+  function segment(element,start,end){
+    const span=selectionEnd-selectionStart;
+    element.style.left=100*(start-selectionStart)/span+'%';
+    element.style.width=100*(end-start)/span+'%';
+    bar.append(element);
+  }
+  clips.forEach(clip=>{
+    const strip=document.createElement('span');
+    strip.className='segment';
+    segment(strip,clip.first,clip.last);
+  });
+  const moments=new Map();
+  for(const clip of clips){
+    for(const alert of clip.alerts){
+      const start=Math.max(clip.first,clip.offset+alert.start);
+      const end=Math.min(clip.last,clip.offset+alert.end);
+      if(start>=end) continue;
+      const second=Math.floor(start);
+      const moment=moments.get(second) ?? {start,end,kinds:new Set()};
+      moment.start=Math.min(moment.start,start);
+      moment.end=Math.max(moment.end,end);
+      alert.kinds.forEach(kind=>moment.kinds.add(kind));
+      moments.set(second,moment);
+    }
+  }
+  alertMoments=[...moments.values()].sort((a,b)=>b.start-a.start);
+  for(const {start,end,kinds} of alertMoments){
+      const label=alertLabel(start,kinds);
+      const marker=document.createElement('button');
+      marker.className='mark';
+      marker.title=label; marker.setAttribute('aria-label',label);
+      marker.onclick=()=>jump(start,true);
+      segment(marker,start,end);
+  }
+  byId('alert-items').replaceChildren();
+  shownAlerts=0;
+  if(alertMoments.length) appendAlerts();
+  else byId('alert-items').textContent='Không có cảnh báo trong khoảng đã chọn.';
+  renderClips();
+}
+function alertLabel(start,kinds){
+  return clock(start)+' · '+[...kinds].map(kind=>kind==='CROWDING'?'Tụ tập':'Bất động').join(', ');
+}
+function appendAlerts(){
+  const list=byId('alert-items');
+  const end=Math.min(shownAlerts+alertPageSize,alertMoments.length);
+  for(const {start,kinds} of alertMoments.slice(shownAlerts,end)){
+    const item=document.createElement('button');
+    item.type='button';
+    item.textContent=alertLabel(start,kinds);
+    item.onclick=()=>jump(start,true);
+    list.append(item);
+  }
+  shownAlerts=end;
+  const more=byId('load-alerts');
+  more.hidden=shownAlerts>=alertMoments.length;
+  more.textContent='Tải thêm cảnh báo ('+(alertMoments.length-shownAlerts)+')';
+}
+byId('load-alerts').onclick=appendAlerts;
+function renderClips(){
+  const library=byId('library');
+  library.replaceChildren();
+  let hour, grid;
+  for(const clip of clips){
+    if(alertOnly && !clip.alerts.some(alert=>clip.offset+alert.end>clip.first &&
+      clip.offset+alert.start<clip.last)) continue;
+    const group=Math.floor(clip.first/3600);
+    if(group!==hour){
+      hour=group;
+      const label=document.createElement('h3');
+      label.textContent=String(hour).padStart(2,'0')+':00';
+      grid=document.createElement('div');grid.className='clips';
+      library.append(label,grid);
+    }
+    const button=document.createElement('button');
+    button.type='button';button.className='clip';button.dataset.clip=clip.clip;
+    const image=document.createElement('img');
+    image.loading='lazy';image.alt='';
+    image.src=cameraBase+'/recordings/thumb/'+clip.day+'/'+encodeURIComponent(clip.clip)+'.jpg';
+    const info=document.createElement('span'), start=document.createElement('strong'),
+          length=document.createElement('small');
+    start.textContent=clock(clip.first);length.textContent=clock(Math.ceil(clip.last-clip.first));
+    info.append(start,length);
+    button.append(image,info);
+    if(clip.alerts.length){
+      const badge=document.createElement('span'), text=document.createElement('b');
+      text.textContent='Có cảnh báo';badge.append(text);button.append(badge);
+    }
+    button.onclick=()=>jump(clip.first,true,clip);
+    grid.append(button);
+  }
+  if(!library.children.length && clips.length) library.textContent='Không có clip cảnh báo trong khoảng này.';
+  updateSelection();
+}
+byId('show-alerts').onclick=()=>{
+  alertOnly=!alertOnly;
+  byId('show-alerts').setAttribute('aria-pressed',String(alertOnly));
+  byId('show-alerts').textContent=alertOnly?'Hiện tất cả video':'Chỉ xem cảnh báo';
+  byId('alerts').hidden=!alertOnly;
+  renderClips();
+};
+async function load(){
+  const id=++requestId;
+  selectionStart=seconds(byId('from').value);
+  selectionEnd=seconds(byId('until').value);
+  if(selectionEnd===86399) selectionEnd=86400;
+  current=null;clips=[];
+  player.pause();player.onloadedmetadata=null;player.removeAttribute('src');player.load();
+  byId('bar').replaceChildren();byId('alert-items').replaceChildren();byId('library').replaceChildren();
+  byId('load-alerts').hidden=true;
+  updateSelection();
+  if(selectionEnd<=selectionStart){message.textContent='Giờ kết thúc phải sau giờ bắt đầu.';return;}
+  message.textContent='Đang tìm video đã lưu…';
+  try{
+    const selected=day.value;
+    const response=await fetch(cameraBase+'/api/recordings?day='+encodeURIComponent(selected),{cache:'no-store'});
+    if(!response.ok) throw Error();
+    const rows=await response.json();
+    if(id!==requestId) return;
+    const midnight=Date.parse(selected+'T00:00:00+07:00');
+    clips=rows.map(item=>{
+      const offset=(Date.parse(item.start)-midnight)/1000;
+      return {...item,day:selected,offset,first:Math.max(offset,selectionStart),
+        last:Math.min(offset+item.duration,selectionEnd),
+        url:cameraBase+'/recordings/media/'+selected+'/'+encodeURIComponent(item.clip)+'.mp4'};
+    }).filter(item=>item.last>item.first).sort((a,b)=>a.first-b.first);
+    timeline.min=selectionStart; timeline.max=selectionEnd;
+    timeline.disabled=!clips.length;
+    for(const key of ['back','forward']) byId(key).disabled=!clips.length;
+    showTime(selectionStart);
+    layout();
+    if(clips.length) jump(alertPosition ?? clips[0].first);
+    else message.textContent='Chưa có đoạn đã ghi xong trong khoảng này.';
+  }catch{
+    if(id===requestId) message.textContent='Không đọc được danh sách video đã lưu.';
+  }
+}
+byId('filter').addEventListener('submit',event=>{event.preventDefault();load();});
+day.addEventListener('change',()=>{alertPosition=null;load();});
+const alertTime=Date.parse(new URLSearchParams(location.search).get('at'));
+if(Number.isFinite(alertTime)){
+  const localTime=new Date(alertTime+7*3600000).toISOString();
+  day.value=localTime.slice(0,10);
+  alertPosition=seconds(localTime.slice(11,19));
+  byId('from').value=clock(Math.max(0,alertPosition-300));
+  byId('until').value=clock(Math.min(86399,alertPosition+300));
+}
+load();
+</script>
+</html>

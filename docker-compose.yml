@@ -41,16 +41,19 @@ services:
         condition: service_started
     ports:
       - "8080:8080"
+    env_file:
+      - ./camera-integration.local.env
     environment:
       TZ: Asia/Ho_Chi_Minh
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/chickenmonitor?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-123456}
       MQTT_ENABLED: "true"
-      MQTT_BROKER_URL: tcp://mqtt:1883
+      MQTT_BROKER_URL: "${MQTT_BROKER_URL:-tcp://mqtt:1883}"
       MQTT_CLIENT_ID: chickenmonitor-server
-      MQTT_USERNAME: ""
-      MQTT_PASSWORD: ""
+      CAMERA_EDGE_TOKENS: "${CAMERA_EDGE_TOKENS:-}"
+      MQTT_USERNAME: "${MQTT_USERNAME:-}"
+      MQTT_PASSWORD: "${MQTT_PASSWORD:-}"
       CAMERA_SERVICE_URL: ${CAMERA_SERVICE_URL:-http://192.168.1.9:8000}
       CAMERA_SERVICE_TOKEN: ${CAMERA_SERVICE_TOKEN:-chicken-secret}
 

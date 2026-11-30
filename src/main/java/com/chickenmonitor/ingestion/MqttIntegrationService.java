@@ -142,6 +142,8 @@ public class MqttIntegrationService implements ApplicationRunner, MqttCallbackEx
             client.subscribe(FEEDBUTTON_TOPIC, 1);
             client.subscribe(FEED_TOPIC, 1);
             client.subscribe(RESPONSE_TOPIC, 1);
+            client.subscribe("chickenmonitor/+/cam/reply", 1);
+            client.subscribe("chickenmonitor/+/cam/alert", 1);
             log.info("Subscribed to device registration and telemetry topics at {}", serverURI);
         } catch (MqttException exception) {
             log.error("Unable to subscribe to device topics", exception);
@@ -379,6 +381,20 @@ public class MqttIntegrationService implements ApplicationRunner, MqttCallbackEx
             client.publish(topic, message);
         } catch (Exception exception) {
             throw new IllegalStateException("Không gửi được lệnh cấp thức ăn qua MQTT.", exception);
+        }
+    }
+
+    public void publishCameraRequest(com.chickenmonitor.dto.MqttDto.CameraReplyDto request) {
+        if (!enabled || client == null || !client.isConnected()) {
+            throw new IllegalStateException("MQTT broker chưa kết nối.");
+        }
+        try {
+            MqttMessage message = new MqttMessage(objectMapper.writeValueAsBytes(request));
+            message.setQos(1);
+            message.setRetained(false);
+            client.publish("chickenmonitor/" + request.deviceCode() + "/cam", message);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Không gửi được yêu cầu camera qua MQTT.", exception);
         }
     }
 
