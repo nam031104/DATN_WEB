@@ -3,6 +3,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EDGE_CAMERA_NAME · Trực tiếp</title>
 <link rel="stylesheet" href="/assets/camera-view.css">
+<style>
+#grid-toggle{display:flex;align-items:center;gap:.35rem;font-size:.85rem}
+#grid-toggle[hidden],#video-grid[hidden]{display:none}
+#video-grid{position:absolute;display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(3,minmax(0,1fr));pointer-events:none}
+#video-grid span{display:grid;place-items:center;min-width:0;min-height:0;overflow:hidden;
+  border:.5px solid rgba(255,255,255,.24);color:#d6fffa;text-shadow:0 1px 3px #111;font-size:clamp(.65rem,1.5vw,1rem)}
+</style>
 <body class="camera-page">
 <header class="camera-page-header">
 <div><a class="dashboard-back" href="/dashboard.html"><span aria-hidden="true">←</span> Về dashboard</a><h1>EDGE_CAMERA_NAME</h1></div>
@@ -14,10 +21,16 @@
   <div class="camera-stage-bar">
     <h2 id="live-title">Luồng video</h2>
     <p id="connection" role="status">Đang kết nối</p>
+    <label id="grid-toggle" hidden><input id="show-grid" type="checkbox" checked> Hiện lưới 3 × 3</label>
   </div>
   <div class="camera-screen" id="live-screen">
     <p id="video-placeholder">Đang chờ luồng video…</p>
     <img id="video" alt="Luồng video giám sát" hidden>
+    <div id="video-grid" aria-hidden="true" hidden>
+      <span></span><span></span><span></span>
+      <span></span><span></span><span></span>
+      <span></span><span></span><span></span>
+    </div>
     <video id="original-video" controls autoplay playsinline hidden></video>
   </div>
   <button id="open-original" type="button" hidden>Mở luồng camera gốc</button>
@@ -63,12 +76,34 @@ const cameraLabels={STARTING:'Đang khởi động',ONLINE:'Đang xử lý',OFFL
 EOF:'Đã hết video',STOPPED:'Đã dừng',ERROR:'Lỗi xử lý video'};
 const feedLabels={IDLE:'Chưa có chu kỳ',COLLECTING:'Đang lấy mẫu',CONFIRMATION_REQUIRED:'Chờ xác nhận',
 LOCKED:'Đã chốt',DISPENSING:'Đang mô phỏng',DONE:'Hoàn tất',ERROR:'Có lỗi'};
+const grid=document.getElementById('video-grid'), gridToggle=document.getElementById('grid-toggle');
+const showGrid=document.getElementById('show-grid');
+let gridBounds=null;
+function renderGrid(){
+ const imageWidth=video.naturalWidth, imageHeight=video.naturalHeight;
+ const {clientWidth,clientHeight}=screen;
+ gridToggle.hidden=video.hidden || !gridBounds;
+ grid.hidden=gridToggle.hidden || !showGrid.checked || !imageWidth || !imageHeight || !clientWidth || !clientHeight;
+ if(grid.hidden) return;
+ // Match object-fit: contain when the screen has letterboxing.
+ const scale=Math.min(clientWidth/imageWidth,clientHeight/imageHeight);
+ const width=imageWidth*scale, height=imageHeight*scale;
+ const [x,y,w,h]=gridBounds;
+ Object.assign(grid.style,{
+   left:((clientWidth-width)/2+x*width)+'px',top:((clientHeight-height)/2+y*height)+'px',
+   width:(w*width)+'px',height:(h*height)+'px'
+ });
+}
+showGrid.addEventListener('change',renderGrid);
+new ResizeObserver(renderGrid).observe(screen);
 function clearVideo(){
  video.hidden=true;
  placeholder.hidden=false;
  placeholder.textContent=connection.textContent;
  video.removeAttribute('src');
  delete video.dataset.session;
+ gridBounds=null;
+ renderGrid();
 }
 async function refresh(){
  if(usingOriginal) return;
@@ -88,6 +123,12 @@ async function refresh(){
     }
     video.hidden=false;
     placeholder.hidden=true;
+    gridBounds=Array.isArray(s.grid_bounds) && s.grid_bounds.length===4 && s.grid_bounds.every(Number.isFinite)
+      && Array.isArray(s.grid) && s.grid.length===9 ? s.grid_bounds : null;
+    if(gridBounds){
+      Array.from(grid.children).forEach((cell,index)=>{cell.textContent=s.grid[index] ?? '';});
+    }
+    renderGrid();
   }else clearVideo();
   metrics.replaceChildren(...Object.entries(fields).map(([key,label])=>{
     const item=document.createElement('div'), term=document.createElement('dt'), detail=document.createElement('dd');
@@ -129,7 +170,10 @@ video.addEventListener('error',()=>{
 function fitVideo(width,height){
  if(width>0 && height>0) screen.style.setProperty('--camera-aspect',width+' / '+height);
 }
-video.addEventListener('load',()=>fitVideo(video.naturalWidth,video.naturalHeight));
+video.addEventListener('load',()=>{
+ fitVideo(video.naturalWidth,video.naturalHeight);
+ renderGrid();
+});
 originalVideo.addEventListener('loadedmetadata',()=>fitVideo(originalVideo.videoWidth,originalVideo.videoHeight));
 originalButton.addEventListener('click',async()=>{
  usingOriginal=true;
